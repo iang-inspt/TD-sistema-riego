@@ -1,9 +1,7 @@
 // VARIABLES DEL RELOJ
-
 int currentHour = 0;
 int currentMinute = 0;
 int currentSecond = 0;
-
 static unsigned long lastClockUpdate = 0;
 
 // RELOJ

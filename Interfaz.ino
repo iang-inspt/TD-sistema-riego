@@ -22,11 +22,9 @@ enum State
 {
     SET_HOUR, //set de hora actual, hora
     SET_MINUTE,//set de hora actual, minuto
-
     SET_WATER_HOUR,//set de hora de riego, hora
     SET_WATER_MINUTE,//se de hora de riego, minuto
     SET_WATER_DURATION,//duracion de riego
-
     SHOW_TIME//estado normal, muestra hora
 };
 
@@ -80,15 +78,32 @@ void displayNumberInput(int value)
 void showHourSetup()
 {
     showMessage(
-        "Hora (0-23):",
+        "Hora [0-23]:",
         "# Confirmar");
 }
 
 void showMinuteSetup()
 {
     showMessage(
-        "Minutos (0-59):",
+        "Minutos [0-59]:",
         "# confirmar");
+}
+
+String buildWateringStatusLine(int displayedHumidity)
+{
+    String line = "H:" + String(displayedHumidity) + "%";
+    if (isWatering)
+    {
+        unsigned long elapsed = millis() - wateringStartTime;
+        unsigned long remaining = elapsed < wateringCycleDuration
+            ? (wateringCycleDuration - elapsed + 999UL) / 1000UL
+            : 0;
+
+        return line + " R:" + String(remaining / 60) +
+               "m" + String(remaining % 60) + "s";
+    }
+
+    return line + (digitalRead(relayPin) ? " RIEGO ON" : " RIEGO OFF");
 }
 
 // PANTALLA PRINCIPAL
@@ -128,27 +143,7 @@ void displayMainScreen(int humidity)
         lastLine1=line1;
     }
 
-    String line2;
-    if(isWatering)
-    {
-        unsigned long elapsed = millis() - wateringStartTime;
-        unsigned long remaining = elapsed < wateringCycleDuration
-            ? (wateringCycleDuration - elapsed + 999UL) / 1000UL
-            : 0;
-        line2 =
-            "H:" + String(displayedHumidity) +
-            "% R:" + String(remaining/60) +
-            "m" + String(remaining%60) + "s";
-    }
-    else
-    {
-        line2 =
-            "H:" + String(displayedHumidity) +
-            "%" +
-            (digitalRead(relayPin)
-                ? " RIEGO ON"
-                : " RIEGO OFF");
-    }
+    String line2 = buildWateringStatusLine(displayedHumidity);
 
     if(line2!=lastLine2)
     {
@@ -176,34 +171,28 @@ void showStartupScreen()
 }
 
 // PROCESAMIENTO DEL TECLADO
-void processKey(char key)
+bool appendDigit(char key, int maxValue)
 {
-    if(key == NO_KEY)
-        return;
+    if (key < '0' || key > '9')
+        return false;
 
-    if (key == 'D' && clockConfigured && currentState != SHOW_TIME)
+    tempValue = tempValue * 10 + (key - '0');
+    if (tempValue > maxValue)
+        tempValue = maxValue;
+
+    displayNumberInput(tempValue);
+    return true;
+}
+
+void processClockSetupKey(char key)
+{
+    switch (currentState)
     {
-        tempValue = 0;
-        currentState = SHOW_TIME;
-        return;
-    }
-
-    switch(currentState)
-    {
-
-    // CONFIGURACIÓN HORA
     case SET_HOUR:
-        if(key>='0' && key<='9')
-        {
-            tempValue = tempValue*10 + (key-'0');
-          
-            if(tempValue>23)
-                tempValue=23;
+        if (appendDigit(key, 23))
+            break;
 
-            displayNumberInput(tempValue);
-        }
-
-        else if(key=='#')
+        if (key == '#')
         {
             pendingHour = tempValue;
             tempValue = 0;
@@ -212,18 +201,11 @@ void processKey(char key)
         }
         break;
 
-    // CONFIGURACIÓN MINUTOS
     case SET_MINUTE:
+        if (appendDigit(key, 59))
+            break;
 
-        if(key>='0' && key<='9')
-        {
-            tempValue = tempValue*10 + (key-'0');
-            if(tempValue>59)
-                tempValue=59;
-            displayNumberInput(tempValue);
-        }
-
-        else if(key=='#')
+        if (key == '#')
         {
             showMessage("Hora configurada", formatTime(pendingHour, tempValue, 0));
             delay(2000);
@@ -234,20 +216,20 @@ void processKey(char key)
             lcd.clear();
         }
         break;
+    default:
+        break;
+    }
+}
 
-    // CONFIGURAR HORA DE RIEGO
+void processWateringSetupKey(char key)
+{
+    switch (currentState)
+    {
     case SET_WATER_HOUR:
-        if(key>='0' && key<='9')
-        {
-            tempValue = tempValue*10 + (key-'0');
+        if (appendDigit(key, 23))
+            break;
 
-            if(tempValue>23)
-                tempValue=23;
-
-            displayNumberInput(tempValue);
-        }
-
-        else if(key=='#')
+        if (key == '#')
         {
             pendingWateringHour = tempValue;
             tempValue = 0;
@@ -258,17 +240,11 @@ void processKey(char key)
         }
         break;
 
-    // CONFIGURAR MINUTO RIEGO
     case SET_WATER_MINUTE:
+        if (appendDigit(key, 59))
+            break;
 
-        if(key>='0' && key<='9')
-        {
-            tempValue = tempValue*10 + (key-'0');
-            if(tempValue>59)
-                tempValue=59;
-            displayNumberInput(tempValue);
-        }
-        else if(key=='#')
+        if (key == '#')
         {
             pendingWateringMinute = tempValue;
             tempValue = 0;
@@ -279,16 +255,11 @@ void processKey(char key)
         }
         break;
 
-    // CONFIGURAR DURACIÓN
     case SET_WATER_DURATION:
-        if(key>='0' && key<='9')
-        {
-            tempValue = tempValue*10 + (key-'0');
-            if(tempValue>120)
-                tempValue=120;
-            displayNumberInput(tempValue);
-        }
-        else if(key=='#')
+        if (appendDigit(key, 120))
+            break;
+
+        if (key == '#')
         {
             if(tempValue==0)
                 tempValue=1;
@@ -311,39 +282,71 @@ void processKey(char key)
             lcd.clear();
         }
         break;
+    default:
+        break;
+    }
+}
 
-    // FUNCIONAMIENTO NORMAL
+void processMainScreenKey(char key)
+{
+    // 'C' -> Configurar reloj
+    if(key=='C')
+    {
+        tempValue=0;
+        currentState=SET_HOUR;
+        showHourSetup();
+
+    }
+
+    // 'B' -> consultar horario de riego
+    else if (key == 'B')
+    {
+        char schedule[6];
+        snprintf(schedule, sizeof(schedule), "%02d:%02d",
+                 wateringHour, wateringMinute);
+        showMessage("Horario de riego", schedule);
+        showingWateringSchedule = true;
+        wateringScheduleShownAt = millis();
+    }
+
+    // 'A' -> configurar riego
+    else if(key=='A')
+    {
+        tempValue=0;
+        currentState=SET_WATER_HOUR;
+        showMessage(
+            "Hora riego",
+            "# confirmar");
+    }
+}
+
+void processKey(char key)
+{
+    if (key == NO_KEY)
+        return;
+
+    if (key == 'D' && clockConfigured && currentState != SHOW_TIME)
+    {
+        tempValue = 0;
+        currentState = SHOW_TIME;
+        return;
+    }
+
+    switch (currentState)
+    {
+    case SET_HOUR:
+    case SET_MINUTE:
+        processClockSetupKey(key);
+        break;
+
+    case SET_WATER_HOUR:
+    case SET_WATER_MINUTE:
+    case SET_WATER_DURATION:
+        processWateringSetupKey(key);
+        break;
+
     case SHOW_TIME:
-
-        // 'C' -> Configurar reloj
-        if(key=='C')
-        {
-            tempValue=0;
-            currentState=SET_HOUR;
-            showHourSetup();
-
-        }
-
-        // 'B' -> consultar horario de riego
-        else if (key == 'B')
-        {
-            char schedule[6];
-            snprintf(schedule, sizeof(schedule), "%02d:%02d",
-                     wateringHour, wateringMinute);
-            showMessage("Horario de riego", schedule);
-            showingWateringSchedule = true;
-            wateringScheduleShownAt = millis();
-        }
-
-        // 'A' -> configurar riego
-        else if(key=='A')
-        {
-            tempValue=0;
-            currentState=SET_WATER_HOUR;
-            showMessage(
-                "Hora riego",
-                "# confirmar");
-        }
+        processMainScreenKey(key);
         break;
     }
 }

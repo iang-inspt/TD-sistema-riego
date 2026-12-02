@@ -1,15 +1,11 @@
 const int relayPin = A5;
-
 const int HUMIDITY_THRESHOLD = 50;
 
 // VARIABLES DEL RIEGO (horario de riego automático)
-
 int wateringHour = 12;
 int wateringMinute = 0;
 int wateringDuration = 2;
-
 bool isWatering = false;
-
 unsigned long wateringStartTime = 0;
 unsigned long wateringCycleDuration = 0;
 bool scheduledCycleChecked = false;
