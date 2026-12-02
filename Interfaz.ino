@@ -129,9 +129,7 @@ void displayMainScreen(int humidity)
 
     String line1 =
         "Hora: " +
-        formatTime(currentHour,
-                   currentMinute,
-                   currentSecond);
+        formatTime(currentHour, currentMinute,  currentSecond);
     
   if(line1!=lastLine1)
     {
@@ -173,6 +171,7 @@ void showStartupScreen()
 // PROCESAMIENTO DEL TECLADO
 bool appendDigit(char key, int maxValue)
 {
+    //validacion
     if (key < '0' || key > '9')
         return false;
 
@@ -184,6 +183,7 @@ bool appendDigit(char key, int maxValue)
     return true;
 }
 
+//procesamiento de teclado cuando se configura el clock
 void processClockSetupKey(char key)
 {
     switch (currentState)
@@ -221,6 +221,7 @@ void processClockSetupKey(char key)
     }
 }
 
+//procesamiento de teclado cuando se configura la hora de riego
 void processWateringSetupKey(char key)
 {
     switch (currentState)
@@ -287,6 +288,7 @@ void processWateringSetupKey(char key)
     }
 }
 
+//procesa ingresos de teclado cuando esta en estado de mostrar hora
 void processMainScreenKey(char key)
 {
     // 'C' -> Configurar reloj
